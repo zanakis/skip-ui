@@ -1,8 +1,10 @@
 // Copyright 2023–2026 Skip
 #if SKIP
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
@@ -61,6 +63,33 @@ struct KeyboardDismissingNestedScrollConnection: NestedScrollConnection {
     }
 }
 
+/// Returns the keyboard insets that the current window's keyboard animation ends at.
+///
+/// - Returns: Insets that change once per keyboard transition of this window, without adopting another window's keyboard.
+// SKIP INSERT: @OptIn(ExperimentalLayoutApi::class)
+@Composable func windowKeyboardAnimationTargetInsets() -> WindowInsets {
+    let windowInfo = LocalWindowInfo.current
+    let view = LocalView.current
+    let keyboardInsets = WindowInsets.imeAnimationTarget
+    // SKIP INSERT: val isKeyboardVisible = { ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) ?: false }
+    return remember(windowInfo, view, keyboardInsets) {
+        WindowKeyboardInsets(
+            source: keyboardInsets,
+            state: WindowKeyboardInsetsState.forWindow(view.rootView, animationTarget: true),
+            isWindowFocused: { windowInfo.isWindowFocused },
+            isKeyboardVisible: isKeyboardVisible
+        )
+    }
+}
+
+/// Returns the system bar and display cutout insets.
+///
+/// Unlike `windowSafeDrawingInsets()`, reading these does not observe the keyboard, so composition can read them
+/// without recomposing on every frame of a keyboard animation.
+@Composable func windowSystemBarInsets() -> WindowInsets {
+    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+}
+
 /// Returns safe drawing insets without inheriting another window's keyboard animation.
 ///
 /// - Returns: The union of system bars, display cutouts and this window's keyboard insets.
@@ -71,6 +100,7 @@ struct KeyboardDismissingNestedScrollConnection: NestedScrollConnection {
 /// Retains keyboard geometry for all readers belonging to the same window.
 final class WindowKeyboardInsetsState {
     private static let windows: java.util.WeakHashMap<Any, WindowKeyboardInsetsState> = java.util.WeakHashMap<Any, WindowKeyboardInsetsState>()
+    private static let animationTargetWindows: java.util.WeakHashMap<Any, WindowKeyboardInsetsState> = java.util.WeakHashMap<Any, WindowKeyboardInsetsState>()
 
     var left = 0
     var top = 0
@@ -79,15 +109,18 @@ final class WindowKeyboardInsetsState {
 
     /// Returns the shared geometry for a window's root view.
     ///
-    /// - Parameter window: The root view identifying the Android window.
+    /// - Parameters:
+    ///   - window: The root view identifying the Android window.
+    ///   - animationTarget: Whether the geometry is the keyboard animation's target rather than the keyboard's current position.
     /// - Returns: The retained keyboard geometry for this window.
-    static func forWindow(_ window: Any) -> WindowKeyboardInsetsState {
-        if let state = windows[window] {
+    static func forWindow(_ window: Any, animationTarget: Bool = false) -> WindowKeyboardInsetsState {
+        let map = animationTarget ? animationTargetWindows : windows
+        if let state = map[window] {
             return state
         }
 
         let state = WindowKeyboardInsetsState()
-        windows[window] = state
+        map[window] = state
         return state
     }
 }

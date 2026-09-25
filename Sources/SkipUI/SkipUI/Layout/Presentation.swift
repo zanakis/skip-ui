@@ -189,14 +189,14 @@ private let AlertDialogMaxWidth: Dp = 560.dp
                 case let .height(h):
                     // A fixed detent describes usable content height, excluding system bars.
                     // The bottom inset is consumed by PresentationRoot or the spacer below it.
-                    let bottomBarHeight = max(0.dp, WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() - windowKeyboardInsets().asPaddingValues().calculateBottomPadding())
-                    let topBarHeight = windowSafeDrawingInsets().asPaddingValues().calculateTopPadding()
+                    let bottomBarHeight = max(0.dp, WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() - windowKeyboardAnimationTargetInsets().asPaddingValues().calculateBottomPadding())
+                    let topBarHeight = windowSystemBarInsets().asPaddingValues().calculateTopPadding()
                     inset = max(topBarHeight + (24 * sheetDepth).dp + 44.dp, screenHeight - h.dp - bottomBarHeight)
                 case let .fraction(f):
                     inset = screenHeight * Float(1 - f)
                 default:
                     // We have to delay access to WindowInsets until inside the ModalBottomSheet composable to get accurate values
-                    let topBarHeight = windowSafeDrawingInsets().asPaddingValues().calculateTopPadding()
+                    let topBarHeight = windowSystemBarInsets().asPaddingValues().calculateTopPadding()
                     // Add 44 for draggable area in case content is not draggable
                     inset = topBarHeight + (24 * sheetDepth).dp + 44.dp
                 }
@@ -217,7 +217,7 @@ private let AlertDialogMaxWidth: Dp = 560.dp
             } else if !isEdgeToEdge {
                 systemBarEdges.remove(.top)
                 systemBarEdges.remove(.bottom)
-                let inset = windowSafeDrawingInsets().asPaddingValues().calculateTopPadding()
+                let inset = windowSystemBarInsets().asPaddingValues().calculateTopPadding()
                 topInset.value = inset
                 // Push the presentation root content area below the top bar
                 androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(inset))
@@ -257,8 +257,10 @@ private let AlertDialogMaxWidth: Dp = 560.dp
             }
             if !isEdgeToEdge {
                 // Move the presentation root content area above the bottom bar
-                let inset = max(0.dp, WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() - windowKeyboardInsets().asPaddingValues().calculateBottomPadding())
-                androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(inset))
+                let density = LocalDensity.current
+                let systemBars = WindowInsets.systemBars
+                let ime = windowKeyboardInsets()
+                androidx.compose.foundation.layout.Spacer(modifier: Modifier.height { systemBars.getBottom(density) - ime.getBottom(density) })
             }
         }
     }
