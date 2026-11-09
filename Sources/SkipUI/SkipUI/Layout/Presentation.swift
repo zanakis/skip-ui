@@ -159,7 +159,9 @@ let LocalPresentationDepth: ProvidableCompositionLocal<Int> = staticCompositionL
         let onDismissRequest = {
             isPresented.set(false)
         }
-        let properties = ModalBottomSheetProperties(shouldDismissOnBackPress: !backDismissDisabled)
+        // Until the sheet has settled open, the scrim covers whatever the sheet has not reached yet, so a second
+        // tap on the control that opened it would dismiss the sheet on its way up.
+        let properties = ModalBottomSheetProperties(shouldDismissOnBackPress: !backDismissDisabled, shouldDismissOnClickOutside: sheetState.currentValue != SheetValue.Hidden)
         ModalBottomSheet(onDismissRequest: onDismissRequest, sheetState: sheetState, sheetMaxWidth: sheetMaxWidth, sheetGesturesEnabled: !interactiveDismissDisabled, containerColor: androidx.compose.ui.graphics.Color.Unspecified, shape: shape, dragHandle: nil, contentWindowInsets: { WindowInsets(0.dp, 0.dp, 0.dp, 0.dp) }, properties: properties) {
             
             SyncSystemBarsWithTheme()
