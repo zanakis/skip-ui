@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.material.ContentAlpha
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
@@ -281,7 +282,11 @@ public struct TextField : View, Renderable {
             }
         }
         BasicTextField(state: state, modifier: modifier, enabled: options.enabled, readOnly: options.readOnly, textStyle: textStyle, keyboardOptions: options.keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: TextFieldLineLimits.SingleLine, scrollState: scrollState, interactionSource: interactionSource, cursorBrush: SolidColor(cursorColor), onTextLayout: { getResult in
-            if let result = getResult() {
+            // The callback runs inside the field's measure pass, and `getResult` reads the layout cache's snapshot
+            // state, which that same pass writes. Read under observation, every measure invalidated the next one,
+            // so an idle field re-measured every frame. The callback already runs on each measure, so nothing is lost.
+            let result: TextLayoutResult? = Snapshot.withoutReadObservation { getResult() }
+            if let result {
                 onTextLayout(result)
             }
         }, decorator: TextFieldDecorator { innerTextField in
