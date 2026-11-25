@@ -101,7 +101,10 @@ private let AlertDialogMaxWidth: Dp = 560.dp
     let isPresentedValue = isPresented.get()
     let presentingKeyboardController = LocalSoftwareKeyboardController.current
     let restoreKeyboard = remember { mutableStateOf(false) }
-    let keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Read the presenting window's keyboard height only when the sheet opens. Read in composition, every keyboard
+    // show or hide while the sheet is up recomposed this scope and with it the whole sheet content.
+    let presentingKeyboardInsets = WindowInsets.ime
+    let presentingDensity = LocalDensity.current
     let windowFocused = LocalWindowInfo.current.isWindowFocused
     let presentationVisible = isPresentedValue || sheetState.isVisible
     LaunchedEffect(presentationVisible, windowFocused) {
@@ -113,7 +116,7 @@ private let AlertDialogMaxWidth: Dp = 560.dp
     if isPresentedValue {
         LaunchedEffect(true) {
             // Preserve the presenting field's focus and restore its keyboard after dismissal.
-            restoreKeyboard.value = keyboardVisible
+            restoreKeyboard.value = presentingKeyboardInsets.getBottom(presentingDensity) > 0
             presentingKeyboardController?.hide()
         }
     }
