@@ -49,8 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -134,16 +136,18 @@ private let AlertDialogMaxWidth: Dp = 560.dp
         let sheetAlpha = (isFullScreen || isFirstPassComplete.value) ? Float(1.0) : Float(0.0)
         let density = LocalDensity.current
         let handleHeight = isFullScreen ? 0.dp : 8.dp
-        let handleHeightPx = with(LocalDensity.current) { handleHeight.toPx() }
-        let handlePadding = isFullScreen ? 0.dp : 10.dp
-        let handlePaddingPx = with(LocalDensity.current) { handlePadding.toPx() }
+        let handlePadding = isFullScreen ? 0.dp : 6.dp
         let sheetMaxWidth = isFullScreen ? Dp.Unspecified : BottomSheetDefaults.SheetMaxWidth
+        let cornerRadiusPx = with(LocalDensity.current) { (isFullScreen ? 0.dp : overlayPresentationCornerRadius.dp).toPx() }
         let shape = GenericShape { size, _ in
             // The modal content resolves window insets later in composition. Read here,
             // when constructing the outline, so clipping and content use the same inset.
+            // The outline starts at the content's own top edge, with its corners: the drag handle is drawn
+            // inside the content (below), so nothing of the sheet shows above it.
             let topInsetPx = with(density) { topInset.value.toPx() }
-            let y = topInsetPx - handleHeightPx - handlePaddingPx
-            addRect(Rect(offset = Offset(x: Float(0.0), y: y), size: Size(width: size.width, height: size.height - y)))
+            let y = topInsetPx
+            let corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            addRoundRect(RoundRect(rect: Rect(offset = Offset(x: Float(0.0), y: y), size: Size(width: size.width, height: size.height - y)), topLeft: corner, topRight: corner, bottomRight: CornerRadius.Zero, bottomLeft: CornerRadius.Zero))
         }
         let interactiveDismissDisabled = isFullScreen || interactiveDismissDisabledPreference.value.reduced
         // Implementing backDismissDisabled as a preference doesn't work because preferences require an extra composition
@@ -167,6 +171,7 @@ private let AlertDialogMaxWidth: Dp = 560.dp
             let isEdgeToEdge = EnvironmentValues.shared._isEdgeToEdge == true
             let sheetDepth = EnvironmentValues.shared._sheetDepth
             var systemBarEdges: Edge.Set = isFullScreen ? .all : [.top, .bottom]
+            let showsHandle = !isFullScreen && verticalSizeClass != .compact
 
             let detentPreferences = rememberSaveable(stateSaver: context.stateSaver as! Saver<Preference<PresentationDetentPreferences>, Any>) { mutableStateOf(Preference<PresentationDetentPreferences>(key: PresentationDetentPreferenceKey.self)) }
             let detentPreferencesCollector = PreferenceCollector<PresentationDetentPreferences>(key: PresentationDetentPreferences.self, state: detentPreferences)
@@ -175,7 +180,7 @@ private let AlertDialogMaxWidth: Dp = 560.dp
             let dragIndicatorPreferencesCollector = PreferenceCollector<PresentationDragIndicatorPreferences>(key: PresentationDragIndicatorPreferences.self, state: dragIndicatorPreferences)
             let reducedDragIndicatorVisibility = dragIndicatorPreferences.value.reduced.visibility
 
-            if !isFullScreen && verticalSizeClass != .compact {
+            if showsHandle {
                 systemBarEdges.remove(.top)
                 if !isEdgeToEdge {
                     systemBarEdges.remove(.bottom)
@@ -205,18 +210,11 @@ private let AlertDialogMaxWidth: Dp = 560.dp
                 }
 
                 topInset.value = inset
-                // Draw the drag handle and the presentation root content area below it
-                androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(inset - handleHeight - handlePadding))
-                Row(modifier: Modifier.fillMaxWidth(), horizontalArrangement: Arrangement.Center) {
-                    // Honor `presentationDragIndicator(.hidden)` by suppressing the capsule while
-                    // preserving its vertical footprint so the content does not shift.
-                    if reducedDragIndicatorVisibility == Visibility.hidden {
-                        androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(handleHeight))
-                    } else {
-                        Capsule().fill(Color.primary.opacity(0.4)).frame(width: 60.0, height: Double(handleHeight.value)).Compose(context: context)
-                    }
-                }
-                androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(handlePadding))
+                // Push the presentation root content area down to the sheet's top edge. The drag handle is
+                // drawn inside the content area, as on iOS, rather than in a strip above it: with a
+                // `presentationBackground` the sheet container is transparent, so a handle above the
+                // content sat over the dimmed backdrop, outside the sheet.
+                androidx.compose.foundation.layout.Spacer(modifier: Modifier.height(inset))
             } else if !isEdgeToEdge {
                 systemBarEdges.remove(.top)
                 systemBarEdges.remove(.bottom)
@@ -255,6 +253,13 @@ private let AlertDialogMaxWidth: Dp = 560.dp
                     // effects, so the real detent and the reveal land in the same recomposition.
                     SideEffect {
                         isFirstPassComplete.value = true
+                    }
+                }
+                // After the content, so it is drawn over it. It takes no input, so a drag that starts on it
+                // still moves the sheet. `presentationDragIndicator(.hidden)` suppresses it.
+                if showsHandle && reducedDragIndicatorVisibility != Visibility.hidden {
+                    Row(modifier: Modifier.fillMaxWidth().padding(top: handlePadding), horizontalArrangement: Arrangement.Center) {
+                        Capsule().fill(Color.primary.opacity(0.4)).frame(width: 60.0, height: Double(handleHeight.value)).Compose(context: context)
                     }
                 }
             }
